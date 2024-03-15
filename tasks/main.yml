@@ -1,0 +1,32 @@
+
+- name: create ssh directory if need
+  file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: 0755
+
+- name: Set up new root authorized_keys for infra users
+  authorized_key: user=root
+      key="{{ item }}"
+      path='/root/.ssh/authorized_keys'
+      state=present
+  with_file: "{{ enabled_keys }}"
+  when: ssh_reset is not defined
+  tags:
+    - public-sshkeys
+
+- name: Set up new root authorized_keys for infra users
+  authorized_key: user=root
+      key="{{ item }}"
+      path='/root/.ssh/authorized_keys_new'
+      state=present
+  with_file: "{{ enabled_keys }}"
+  when: ssh_reset is defined
+  tags:
+    - public-sshkeys
+
+- name: Replace old root authorized_keys with new one
+  command: mv -f /root/.ssh/authorized_keys_new /root/.ssh/authorized_keys
+  when: ssh_reset is defined
