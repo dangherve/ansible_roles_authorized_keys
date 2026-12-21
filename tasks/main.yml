@@ -28,7 +28,7 @@
       ansible.builtin.set_fact:
         _root_key_files: "{{ query('ansible.builtin.file', *enabled_keys) }}"
 
-    - name: Require a public key entry in each file before reset
+    - name: Require a public key entry in each file
       ansible.builtin.assert:
         that:
           - item.splitlines() | reject('match', '^\s*(#|$)') | list | length > 0
@@ -37,9 +37,8 @@
       loop_control:
         index_var: key_index
         label: "{{ enabled_keys[key_index] }}"
-      when: ssh_reset | bool
 
-    - name: Validate each public key with OpenSSH before reset
+    - name: Validate each public key with OpenSSH
       ansible.builtin.command:
         cmd: ssh-keygen -lf -
         stdin: "{{ item }}"
@@ -48,7 +47,6 @@
            | reject('match', '^\s*(#|$)') | list }}
       changed_when: false
       check_mode: false
-      when: ssh_reset | bool
 
     # Exclusive mode must receive all desired keys in one invocation.
     - name: Install root authorized keys
@@ -58,3 +56,23 @@
         key: >-
           {{ _root_key_files | join(key_separator) }}
         exclusive: "{{ ssh_reset | bool }}"
+
+- name: Inspect root authorized_keys
+  ansible.builtin.stat:
+    path: /root/.ssh/authorized_keys
+    get_checksum: false
+    get_mime: false
+  register: _root_authorized_keys
+  tags:
+    - public-sshkeys
+
+- name: Enforce permissions on the existing root authorized_keys file
+  ansible.builtin.file:
+    path: /root/.ssh/authorized_keys
+    state: file
+    owner: root
+    group: root
+    mode: '0600'
+  when: _root_authorized_keys.stat.exists
+  tags:
+    - public-sshkeys
