@@ -1,3 +1,11 @@
+- name: Require at least one key before resetting root SSH access
+  ansible.builtin.assert:
+    that:
+      - enabled_keys | length > 0
+    fail_msg: "Cannot reset root SSH access when enabled_keys is empty."
+  when: ssh_reset | bool
+  tags:
+    - public-sshkeys
 
 - name: create ssh directory if need
   file:
