@@ -7,6 +7,16 @@
   tags:
     - public-sshkeys
 
+- name: Ensure root SSH directory permissions
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  tags:
+    - public-sshkeys
+
 - name: Manage root SSH access
   vars:
     key_separator: "\n"
