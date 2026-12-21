@@ -7,44 +7,44 @@
   tags:
     - public-sshkeys
 
-- name: create ssh directory if need
-  file:
-    path: /root/.ssh
-    state: directory
-    owner: root
-    group: root
-    mode: 0755
-
-- name: Set up new root authorized_keys for infra users
-  authorized_key: user=root
-      key="{{ item }}"
-      path='/root/.ssh/authorized_keys'
-      state=present
-  with_file: "{{ enabled_keys }}"
-  when: not (ssh_reset | bool)
+- name: Manage root SSH access
+  vars:
+    key_separator: "\n"
+  when: enabled_keys | length > 0
   tags:
     - public-sshkeys
+  block:
+    - name: Read the configured public key files once
+      ansible.builtin.set_fact:
+        _root_key_files: "{{ query('ansible.builtin.file', *enabled_keys) }}"
 
-- name: Remove stale staged keys before resetting root access
-  ansible.builtin.file:
-    path: /root/.ssh/authorized_keys_new
-    state: absent
-  when: ssh_reset | bool
-  tags:
-    - public-sshkeys
+    - name: Require a public key entry in each file before reset
+      ansible.builtin.assert:
+        that:
+          - item.splitlines() | reject('match', '^\s*(#|$)') | list | length > 0
+        fail_msg: "A configured public key file is empty or contains only comments."
+      loop: "{{ _root_key_files }}"
+      loop_control:
+        index_var: key_index
+        label: "{{ enabled_keys[key_index] }}"
+      when: ssh_reset | bool
 
-- name: Set up new root authorized_keys for infra users
-  authorized_key: user=root
-      key="{{ item }}"
-      path='/root/.ssh/authorized_keys_new'
-      state=present
-  with_file: "{{ enabled_keys }}"
-  when: ssh_reset | bool
-  tags:
-    - public-sshkeys
+    - name: Validate each public key with OpenSSH before reset
+      ansible.builtin.command:
+        cmd: ssh-keygen -lf -
+        stdin: "{{ item }}"
+      loop: >-
+        {{ (_root_key_files | join(key_separator)).splitlines()
+           | reject('match', '^\s*(#|$)') | list }}
+      changed_when: false
+      check_mode: false
+      when: ssh_reset | bool
 
-- name: Replace old root authorized_keys with new one
-  command: mv -f /root/.ssh/authorized_keys_new /root/.ssh/authorized_keys
-  when: ssh_reset | bool
-  tags:
-    - public-sshkeys
+    # Exclusive mode must receive all desired keys in one invocation.
+    - name: Install root authorized keys
+      ansible.posix.authorized_key:
+        user: root
+        state: present
+        key: >-
+          {{ _root_key_files | join(key_separator) }}
+        exclusive: "{{ ssh_reset | bool }}"
