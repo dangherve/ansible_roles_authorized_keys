@@ -13,7 +13,15 @@
       path='/root/.ssh/authorized_keys'
       state=present
   with_file: "{{ enabled_keys }}"
-  when: ssh_reset is not defined
+  when: not (ssh_reset | bool)
+  tags:
+    - public-sshkeys
+
+- name: Remove stale staged keys before resetting root access
+  ansible.builtin.file:
+    path: /root/.ssh/authorized_keys_new
+    state: absent
+  when: ssh_reset | bool
   tags:
     - public-sshkeys
 
@@ -23,10 +31,12 @@
       path='/root/.ssh/authorized_keys_new'
       state=present
   with_file: "{{ enabled_keys }}"
-  when: ssh_reset is defined
+  when: ssh_reset | bool
   tags:
     - public-sshkeys
 
 - name: Replace old root authorized_keys with new one
   command: mv -f /root/.ssh/authorized_keys_new /root/.ssh/authorized_keys
-  when: ssh_reset is defined
+  when: ssh_reset | bool
+  tags:
+    - public-sshkeys
