@@ -22,4 +22,4 @@
 - Update documentation when behavior changes.
 - Run relevant tests before reporting completion.
 - Report any remaining issues.
-
+- work on chatgpt branch only. create it if necesary if you could ask me if you can not
